@@ -37,7 +37,7 @@ jobs:
           go-version-file: go.mod
       - uses: golangci/golangci-lint-action@v7
         with:
-          version: v2.16.0
+          version: v2.5.0
   vuln:
     runs-on: ubuntu-latest
     steps:
@@ -45,4 +45,4 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: stable
-      - run: go install golang.org/x/vuln/cmd/govulncheck@v1.1.4 && govulncheck ./...
+      - run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0 && govulncheck ./...
