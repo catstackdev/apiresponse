@@ -215,9 +215,32 @@ func FromError(err error) *ErrorBody {
 // findErrorBody returns the first non-nil *ErrorBody in err's chain, or nil.
 // A typed-nil *ErrorBody is skipped so callers never dereference it.
 func findErrorBody(err error) *ErrorBody {
-	var eb *ErrorBody
-	if errors.As(err, &eb) && eb != nil {
-		return eb
+	if err == nil {
+		return nil
+	}
+	// Check this node before descending, matching errors.As traversal order.
+	if eb, ok := err.(*ErrorBody); ok {
+		if eb != nil {
+			return eb
+		}
+	} else if as, ok := err.(interface{ As(any) bool }); ok {
+		var eb *ErrorBody
+		if as.As(&eb) && eb != nil {
+			return eb
+		}
+	}
+
+	// errors.As stops at a typed-nil match. Walk the unwrap tree ourselves so
+	// that such a match does not hide a later, usable ErrorBody.
+	switch e := err.(type) {
+	case interface{ Unwrap() []error }:
+		for _, child := range e.Unwrap() {
+			if eb := findErrorBody(child); eb != nil {
+				return eb
+			}
+		}
+	case interface{ Unwrap() error }:
+		return findErrorBody(e.Unwrap())
 	}
 	return nil
 }

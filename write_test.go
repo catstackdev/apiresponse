@@ -45,12 +45,42 @@ func TestWrite_MarshalFailureYields500(t *testing.T) {
 	}
 }
 
+func TestWrite_MarshalFailureClearsStaleEntityHeaders(t *testing.T) {
+	rec := httptest.NewRecorder()
+	rec.Header().Set("Content-Length", "999")
+	rec.Header().Set("Content-Disposition", `attachment; filename="old.csv"`)
+	rec.Header().Set("X-Keep", "yes")
+
+	err := apiresponse.Write(rec, http.StatusOK, make(chan int))
+	if err == nil || rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, err = %v; want marshal error and 500", rec.Code, err)
+	}
+	if rec.Header().Get("Content-Length") != "" || rec.Header().Get("Content-Disposition") != "" || rec.Header().Get("X-Keep") != "yes" {
+		t.Fatalf("headers = %v; stale entity headers should be removed and unrelated headers kept", rec.Header())
+	}
+}
+
 func TestWriteError(t *testing.T) {
 	rec := httptest.NewRecorder()
 	_ = apiresponse.WriteError(rec, nil, apiresponse.NotFound("user not found"))
 	want := `{"error":{"code":"not_found","message":"user not found"}}`
 	if rec.Code != 404 || rec.Body.String() != want {
 		t.Fatalf("code=%d body=%s", rec.Code, rec.Body)
+	}
+}
+
+func TestWriteError_ClearsStaleEntityHeaders(t *testing.T) {
+	wr := apiresponse.NewWriter(apiresponse.WithLogger(nil))
+	rec := httptest.NewRecorder()
+	rec.Header().Set("Content-Length", "999")
+	rec.Header().Set("Content-Disposition", `attachment; filename="old.csv"`)
+	rec.Header().Set("X-Keep", "yes")
+
+	if err := wr.WriteError(rec, nil, apiresponse.NotFound("gone")); err != nil {
+		t.Fatalf("WriteError: %v", err)
+	}
+	if rec.Header().Get("Content-Length") != "" || rec.Header().Get("Content-Disposition") != "" || rec.Header().Get("X-Keep") != "yes" {
+		t.Fatalf("headers = %v; stale entity headers should be removed and unrelated headers kept", rec.Header())
 	}
 }
 

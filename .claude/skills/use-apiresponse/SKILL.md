@@ -67,7 +67,8 @@ as 400/413/415 `*ErrorBody` (on HTTP/1 a 413 also sets `Connection: close`). For
 `Retry-After` on a 429/503, use `RateLimited(msg).WithRetryAfter(d)`. Return
 errors only before writing a response: once output has started (a `Write`,
 `Flush`, `ReadFrom`/`http.ServeContent` or a hijack), `Handler` and `Recover`
-log the late error or panic but do not append a second envelope.
+log a late error or panic when it resolves to a 5xx, but do not append a second
+envelope.
 
 Replace the router's plain-text 404/405 with `apiresponse.NotFoundHandler()` and
 `apiresponse.MethodNotAllowedHandler("GET", "POST")` (it sets `Allow`).

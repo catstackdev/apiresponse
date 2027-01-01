@@ -86,7 +86,9 @@ Works the same from TypeScript, Go, or anything that reads JSON.
 
 **How to read a response**
 
-1. Look at the HTTP status first. 2xx/3xx is success, 4xx/5xx is failure.
+1. Look at the HTTP status first. 2xx is success; 3xx indicates a redirect or
+   not-modified response and should be handled according to the client's policy;
+   4xx/5xx indicates an error.
 2. On success, read `data` (and `pagination` for lists). On failure, read
    `error`. The two never appear together, and a failure never has `data`.
 3. Branch on `error.code`, never on `error.message`. Codes are stable; messages
@@ -195,7 +197,7 @@ http.ListenAndServe(":8080", apiresponse.Recover(mux))
 | List            | `List(items, CursorPage(limit, next))` or `OffsetPage(page, limit, total)`                                                                                                                                                                                         |
 | No content      | `Write(w, 204, nil)`                                                                                                                                                                                                                                               |
 | Errors          | `BadRequest`, `Unauthorized`, `Forbidden`, `NotFound`, `Conflict`, `Validation(details...)`, `RateLimited`, `Internal`, `MethodNotAllowed`, `UnsupportedMediaType`, `PayloadTooLarge`, `ServiceUnavailable`, `DeadlineExceeded` (504), or `New(status, code, msg)` |
-| List + totals   | `ListWithSummary(items, page, summary)`; `summary` is any struct, omitted when nil                                                                                                                                                                                 |
+| List + totals   | `ListWithSummary(items, page, summary)`; an untyped nil summary is omitted, while a typed nil pointer is serialized as `null`                                                                                                                                      |
 | Read a body     | `Decode[T](w, r)` or `DecodeLimit[T](w, r, maxBytes)`: 1 MiB default limit, unknown fields rejected, `null` body rejected, limit <= 0 means default; returns 400/413/415 as `*ErrorBody` (non-field decode errors get a generic message)                           |
 | Enrich an error | `.WithDetails(...)`, `.WithRequestID(id)`, `.WithCause(err)`, `.WithStatus(n)`, `.WithRetryAfter(d)` (sends `Retry-After`, for 429/503) (each returns a copy)                                                                                                      |
 | JSON 404 / 405  | `NotFoundHandler()`, `MethodNotAllowedHandler("GET", "POST")` (sets `Allow`); register them as your router's not-found / method-not-allowed handlers                                                                                                               |
@@ -314,11 +316,12 @@ in registration order, then a generic 500.
   `ErrOrderNotFound` even though both are `not_found`.
   `apiresponse.IsCode(err, apiresponse.CodeNotFound)` checks just the code.
 - If `fn` (in `Handler`) or the wrapped handler (in `Recover`) already started
-  the response, the late error or panic is logged but no second envelope is
-  appended. Still, return errors before writing when you can. Headers set before
-  returning an error are kept, except `Content-Length` and
-  `Content-Disposition`, which describe a body that was never sent. For a 429,
-  use `apiresponse.RateLimited("slow down").WithRetryAfter(30 * time.Second)`.
+  the response, a late error or panic is logged when it resolves to a 5xx, but
+  no second envelope is appended. Still, return errors before writing when you
+  can. Headers set before returning an error are kept, except `Content-Length`
+  and `Content-Disposition`, which describe a body that was never sent. For a
+  429, use
+  `apiresponse.RateLimited("slow down").WithRetryAfter(30 * time.Second)`.
 - `With*` methods copy, so package-level sentinel errors are safe:
   `var ErrUserNotFound = apiresponse.NotFound("user not found")`.
 
@@ -372,6 +375,22 @@ prints a warning about hidden directories; that is expected here.
 **Using it:** ask things like "add a GET /orders endpoint with cursor
 pagination" and Claude picks the skill up from its description. Inside this repo
 it loads automatically.
+
+## Repository layout
+
+The module is one Go package. Its files group related API behavior without
+splitting the public API across subpackages:
+
+- `response.go` defines success envelopes and pagination.
+- `errors.go` defines error bodies, constructors, and error-chain helpers.
+- `writer.go` implements configurable writing, mapping, and logging; `write.go`
+  exposes the package-level convenience functions.
+- `decode.go`, `recover.go`, and `tracker.go` handle request decoding, panic
+  recovery, and response-writer tracking.
+- `*_test.go` files cover the related API areas; `example_test.go` contains
+  runnable documentation examples.
+- `.claude/skills/use-apiresponse/SKILL.md` contains the Claude Code usage
+  skill.
 
 ## Development
 

@@ -169,6 +169,44 @@ func TestFromError_TypedNilBodyBecomes500(t *testing.T) {
 	}
 }
 
+func TestFromError_FindsBodyAfterTypedNilInJoin(t *testing.T) {
+	var nilBody *apiresponse.ErrorBody
+	valid := apiresponse.NotFound("present in chain")
+	err := errors.Join(fmt.Errorf("typed nil: %w", nilBody), fmt.Errorf("wrapped: %w", valid))
+
+	got := apiresponse.FromError(err)
+	if got != valid {
+		t.Fatalf("FromError() = %#v, want the valid ErrorBody %#v", got, valid)
+	}
+}
+
+func TestFromError_WrappedTypedNilWithoutBodyBecomes500(t *testing.T) {
+	var nilBody *apiresponse.ErrorBody
+	err := fmt.Errorf("typed nil: %w", nilBody)
+	if got := apiresponse.FromError(err); got.Code != apiresponse.CodeInternal || got.HTTPStatus() != 500 {
+		t.Fatalf("FromError() = %+v, want generic 500", got)
+	}
+}
+
+type errorBodyAsError struct{ body *apiresponse.ErrorBody }
+
+func (e errorBodyAsError) Error() string { return "custom As error" }
+func (e errorBodyAsError) As(target any) bool {
+	p, ok := target.(**apiresponse.ErrorBody)
+	if !ok {
+		return false
+	}
+	*p = e.body
+	return true
+}
+
+func TestFromError_PreservesCustomAs(t *testing.T) {
+	want := apiresponse.NotFound("custom As")
+	if got := apiresponse.FromError(errorBodyAsError{body: want}); got != want {
+		t.Fatalf("FromError() = %#v, want %#v", got, want)
+	}
+}
+
 func TestIs_DistinguishesSentinelsSharingACode(t *testing.T) {
 	errUser := apiresponse.NotFound("user not found")
 	errProduct := apiresponse.NotFound("product not found")

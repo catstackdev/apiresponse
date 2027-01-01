@@ -78,6 +78,7 @@ var defaultWriter = NewWriter()
 func (wr *Writer) Write(w http.ResponseWriter, status int, v any) error {
 	if status < 100 || status > 999 {
 		// net/http panics on these; answer with a clean 500 instead.
+		clearEntityHeaders(w.Header())
 		_ = writeRaw(w, http.StatusInternalServerError, internalBody)
 		return fmt.Errorf("apiresponse: invalid HTTP status %d", status)
 	}
@@ -87,6 +88,7 @@ func (wr *Writer) Write(w http.ResponseWriter, status int, v any) error {
 	}
 	body, err := marshal(v)
 	if err != nil {
+		clearEntityHeaders(w.Header())
 		_ = writeRaw(w, http.StatusInternalServerError, internalBody)
 		return err
 	}
@@ -101,6 +103,7 @@ func (wr *Writer) Write(w http.ResponseWriter, status int, v any) error {
 // write/marshal failure, not err itself.
 func (wr *Writer) WriteError(w http.ResponseWriter, r *http.Request, err error) error {
 	eb := wr.prepare(r, err)
+	clearEntityHeaders(w.Header())
 	if eb.retryAfter > 0 {
 		w.Header().Set("Retry-After", retryAfterSeconds(eb.retryAfter))
 	}

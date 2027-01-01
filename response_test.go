@@ -124,6 +124,16 @@ func TestListWithSummary(t *testing.T) {
 	}
 }
 
+func TestListWithSummary_TypedNilIsSerializedAsNull(t *testing.T) {
+	var summary *struct {
+		Count int `json:"count"`
+	}
+	resp := apiresponse.ListWithSummary([]int{}, apiresponse.OffsetPage(1, 10, 0), summary)
+	if got := marshal(t, resp); !strings.Contains(got, `"summary":null`) {
+		t.Fatalf("typed nil summary must be serialized as null: %s", got)
+	}
+}
+
 func TestOffsetPage_NoOverflow(t *testing.T) {
 	if p := apiresponse.OffsetPage(1<<40, 1<<40, 100); p.HasMore {
 		t.Fatal("huge page and limit must not report HasMore")
