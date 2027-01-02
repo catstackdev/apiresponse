@@ -4,19 +4,25 @@ Notable changes per tagged release.
 
 ## Unreleased
 
+## v0.1.4 - 2027-01-02
+
 - Breaking: package-level `WriteError` now takes the request:
   `WriteError(w, r, err)` (`r` may be nil), matching `Writer.WriteError`.
 - Add `ErrorBody.WithRetryAfter` (sends a `Retry-After` header).
 - Add `X-Content-Type-Options: nosniff` to every JSON response.
 - `Decode` treats a nil `r.Body` as empty instead of panicking.
 - `CursorPage` clamps a negative limit to 0, like `OffsetPage`.
-- `Handler` and `Recover` drop stale `Content-Length` and `Content-Disposition`
-  before writing an error envelope.
+- `Write`, `WriteError`, `Handler`, and `Recover` clear stale `Content-Length`
+  and `Content-Disposition` headers before writing a fallback or error response.
+- Error lookup skips typed-nil `*ErrorBody` values and continues through wrapped
+  and joined errors.
 - `Handler` drops a broken-pipe or connection-reset error returned after the
   response started (client gone) instead of logging it as a server error.
 - Default logger no longer prints `error=<nil>`; the `Writer` doc now says the
   zero value works (without logging).
 - Add fuzz tests for `Decode` and `OffsetPage`, and runnable examples.
+- Expand CI across Go versions, linting, formatting, fuzz smoke tests, and
+  vulnerability scanning.
 
 ## v0.1.3
 
